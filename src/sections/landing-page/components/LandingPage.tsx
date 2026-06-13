@@ -9,6 +9,8 @@ const GOLD        = 'oklch(0.83 0.18 88)'
 const GOLD_DEEP   = 'oklch(0.62 0.15 88)'
 const CREAM       = 'oklch(0.985 0.012 75)'
 const NAVY        = 'oklch(0.18 0.055 261)'
+const PALE_YELLOW = 'oklch(0.93 0.07 92)'   // soft gold square — sits on the blue column
+const PALE_BLUE   = 'oklch(0.92 0.045 250)' // soft blue square — sits on the gold column
 
 // ─── Decorative SVGs ───────────────────────────────────────────────────────────
 function SunflowerDecor({
@@ -277,34 +279,34 @@ export function LandingPage({
             </div>
           </div>
 
-          {/* ── Partner 1 column — sunflower gold (Фонд) ── */}
+          {/* ── Partner 1 column — UVR on Ukrainian blue, pale-yellow square ── */}
           {partner1 && (
             <div className="col-span-1 h-full">
               <PartnerColumn
                 partner={partner1}
                 locale={locale}
-                bgColor={GOLD}
-                textColor={NAVY}
-                accentColor="rgba(255,255,255,0.5)"
-                dotsColor={NAVY}
-                sunflowerColor={GOLD_DEEP}
-                emojiPlaceholder="🕊️"
+                bgColor={BLUE}
+                textColor="white"
+                accentColor={PALE_YELLOW}
+                dotsColor="white"
+                sunflowerColor="white"
+                emojiPlaceholder="🛡️"
               />
             </div>
           )}
 
-          {/* ── Partner 2 column — Ukrainian blue (Рух) ── */}
+          {/* ── Partner 2 column — Фонд on sunflower gold, pale-blue square ── */}
           {partner2 && (
             <div className="col-span-1 h-full">
               <PartnerColumn
                 partner={partner2}
                 locale={locale}
-                bgColor={BLUE}
-                textColor="white"
-                accentColor="rgba(255,255,255,0.15)"
-                dotsColor="white"
-                sunflowerColor="white"
-                emojiPlaceholder="🛡️"
+                bgColor={GOLD}
+                textColor={NAVY}
+                accentColor={PALE_BLUE}
+                dotsColor={NAVY}
+                sunflowerColor={GOLD_DEEP}
+                emojiPlaceholder="🕊️"
               />
             </div>
           )}
@@ -318,20 +320,20 @@ export function LandingPage({
 
       {/* ─── OFFICIAL PARTNER STRIP ───────────────────────────────────────────── */}
       <div
-        className="py-6 px-4 flex items-center justify-center gap-5"
+        className="py-6 px-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-center"
         style={{ backgroundColor: CREAM }}
       >
         <p
-          className="text-[11px] font-bold uppercase tracking-[0.18em] shrink-0"
+          className="text-[11px] font-bold uppercase tracking-[0.18em]"
           style={{ color: 'oklch(0.55 0.07 258)' }}
         >
           {locale === 'uk' ? 'Офіційний партнер проєкту' : 'Official project partner'}
         </p>
-        <div className="w-px h-6 rounded-full shrink-0" style={{ backgroundColor: 'oklch(0.87 0.03 258)' }} />
+        <div className="hidden sm:block w-px h-6 rounded-full" style={{ backgroundColor: 'oklch(0.87 0.03 258)' }} />
         <img
           src="/privatbank.png"
           alt="PrivatBank"
-          className="h-8 w-auto object-contain"
+          className="h-8 w-auto max-w-[160px] object-contain"
         />
       </div>
 

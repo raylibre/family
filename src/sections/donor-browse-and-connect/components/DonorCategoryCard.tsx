@@ -72,7 +72,7 @@ export function DonorCategoryCard({
           className="text-2xl md:text-3xl font-black"
           style={{ color: isSelected ? p.solid : NAVY }}
         >
-          ~${category.monthlyAmount}
+          ${category.monthlyAmount}
         </span>
         <span className="text-xs ml-1" style={{ color: 'oklch(0.55 0.07 258)' }}>
           {perMonth}

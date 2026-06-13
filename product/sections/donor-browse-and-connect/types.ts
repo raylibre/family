@@ -17,6 +17,12 @@ export interface FamilyNeed {
   label: LocalizedString;
 }
 
+export interface PaymentMethod {
+  type: string;
+  value: string;
+  label?: string;
+}
+
 export interface Family {
   id: string;
   name: string;
@@ -33,6 +39,7 @@ export interface Family {
   whatsapp?: string;
   signal?: string;
   viber?: string;
+  paymentMethods?: PaymentMethod[];
 }
 
 export interface PageContent {
@@ -59,8 +66,10 @@ export interface DonorBrowseAndConnectProps {
   families: Family[];
   content: Content;
   locale?: Locale;
+  /** Email of the signed-in donor, if any (used to offer donation tracking). */
+  donorEmail?: string;
   /** Called when donor confirms a donation */
-  onDonate?: (familyId: string, amount: number, note?: string) => void;
+  onDonate?: (familyId: string, amount: number, note?: string, method?: string) => void;
   /** Called when the language toggle is clicked */
   onLocaleChange?: (locale: Locale) => void;
 }

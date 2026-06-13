@@ -4,22 +4,12 @@ import { supabase } from '../lib/supabase'
 import { AppShell } from '../shell/components/AppShell'
 import { DonorBrowseAndConnect } from '../sections/donor-browse-and-connect/components/DonorBrowseAndConnect'
 import { useAuth } from '../hooks/useAuth'
+import { mapProfileToFamily } from '../lib/familyMapper'
 import data from '@/../product/sections/donor-browse-and-connect/data.json'
 import type { Locale } from '../shell/components/AppShell'
-import type { Family } from '@/../product/sections/donor-browse-and-connect/types'
+import type { Family, DonorCategory } from '@/../product/sections/donor-browse-and-connect/types'
 
 const BLUE = 'oklch(0.42 0.175 260)'
-
-const NEED_OPTIONS = [
-  { id: 'housing',    uk: 'Оренда житла',           en: 'Housing rent' },
-  { id: 'groceries',  uk: 'Продукти харчування',    en: 'Groceries' },
-  { id: 'medical',    uk: 'Медична допомога',       en: 'Medical care' },
-  { id: 'school',     uk: 'Шкільне приладдя',       en: 'School supplies' },
-  { id: 'clothing',   uk: 'Дитячий одяг',           en: "Children's clothing" },
-  { id: 'psychology', uk: 'Психологічна підтримка', en: 'Psychological support' },
-  { id: 'utilities',  uk: 'Комунальні послуги',     en: 'Utilities' },
-  { id: 'rehab',      uk: 'Реабілітація / протез',  en: 'Rehabilitation / prosthetics' },
-]
 
 export function DonorBrowseRoute() {
   const navigate = useNavigate()
@@ -65,32 +55,10 @@ export function DonorBrowseRoute() {
         // No approved families yet — keep the sample data fallback
         setFamilies(data.families as Family[])
       } else {
-        setFamilies(profiles.map(p => {
-          const category = data.categories.find(c => c.id === p.category_id)
-          const needs = (p.selected_needs ?? [])
-            .map((id: string) => NEED_OPTIONS.find(n => n.id === id))
-            .filter(Boolean)
-            .map((n: typeof NEED_OPTIONS[0]) => ({ id: n.id, label: { uk: n.uk, en: n.en } }))
-          if (p.custom_need) {
-            needs.push({ id: 'custom', label: { uk: p.custom_need, en: p.custom_need } })
-          }
-          return {
-            id: p.id,
-            name: p.family_name ?? 'Родина',
-            photo: p.photo_url ?? '',
-            childName: p.child_name ?? undefined,
-            childAge: p.child_age ?? undefined,
-            cardNumber: p.card_number ?? undefined,
-            categoryId: p.category_id,
-            monthlyTarget: category?.monthlyAmount ?? 300,
-            currentlyFunded: fundedByFamily[p.id] ?? 0,
-            story: { uk: p.story ?? '', en: p.story ?? '' },
-            needs,
-            whatsapp: p.whatsapp ?? undefined,
-            signal: p.signal ?? undefined,
-            viber: p.viber ?? undefined,
-          }
-        }))
+        const categories = data.categories as DonorCategory[]
+        setFamilies(profiles.map(p =>
+          mapProfileToFamily(p, { categories, funded: fundedByFamily[p.id] ?? 0 }),
+        ))
       }
     } catch {
       setFamilies(data.families as Family[])
@@ -99,11 +67,13 @@ export function DonorBrowseRoute() {
     }
   }
 
-  async function handleDonate(familyId: string, amount: number, note?: string) {
+  async function handleDonate(familyId: string, amount: number, note?: string, method?: string) {
     await supabase.from('donations').insert({
       family_id: familyId,
       amount,
       note: note ?? null,
+      method: method ?? null,
+      currency: 'USD',
       status: 'pending',
       donor_email: user?.email ?? null,
     })
@@ -128,6 +98,7 @@ export function DonorBrowseRoute() {
           families={families}
           content={data.content}
           locale={locale}
+          donorEmail={user?.email ?? undefined}
           onDonate={handleDonate}
         />
       )}

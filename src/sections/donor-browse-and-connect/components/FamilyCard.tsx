@@ -30,10 +30,11 @@ interface FamilyCardProps {
   categories: DonorCategory[]
   locale: Locale
   content: PageContent
-  onDonate?: (familyId: string, amount: number, note?: string) => void
+  donorEmail?: string
+  onDonate?: (familyId: string, amount: number, note?: string, method?: string) => void
 }
 
-export function FamilyCard({ family, categories, locale, content, onDonate }: FamilyCardProps) {
+export function FamilyCard({ family, categories, locale, content, donorEmail, onDonate }: FamilyCardProps) {
   const navigate = useNavigate()
   const [selectedAmount, setSelectedAmount] = useState<number | null>(null)
   const [imgError, setImgError] = useState(false)
@@ -57,8 +58,8 @@ export function FamilyCard({ family, categories, locale, content, onDonate }: Fa
     if (selectedAmount) setShowModal(true)
   }
 
-  function handleConfirm(familyId: string, amount: number, note?: string) {
-    onDonate?.(familyId, amount, note)
+  function handleConfirm(familyId: string, amount: number, note?: string, method?: string) {
+    onDonate?.(familyId, amount, note, method)
   }
 
   function handleOpenProfile(e: React.MouseEvent) {
@@ -200,7 +201,7 @@ export function FamilyCard({ family, categories, locale, content, onDonate }: Fa
             ) : (
               <>
                 <div className="flex gap-1.5 flex-wrap justify-center w-full">
-                  {[10, 50].map(amt => (
+                  {[25, 50, 100].map(amt => (
                     <button
                       key={amt}
                       onClick={() => setSelectedAmount(selectedAmount === amt ? null : amt)}
@@ -249,7 +250,8 @@ export function FamilyCard({ family, categories, locale, content, onDonate }: Fa
         <DonationModal
           family={family}
           amount={selectedAmount}
-          cardNumber={family.cardNumber}
+          locale={locale}
+          donorEmail={donorEmail}
           onClose={() => setShowModal(false)}
           onConfirm={handleConfirm}
         />

@@ -4,10 +4,14 @@ import { supabase } from '../lib/supabase'
 import { AppShell } from '../shell/components/AppShell'
 import { AdminLogin } from '../sections/admin-and-verification/components/AdminLogin'
 import { DonationsReview } from '../sections/admin-and-verification/components/DonationsReview'
+import { FamiliesReview } from '../sections/admin-and-verification/components/FamiliesReview'
+import type { FamilyReviewRecord } from '../sections/admin-and-verification/components/FamiliesReview'
 import { useAuth } from '../hooks/useAuth'
 import type { DonationRecord, AdminUser } from '@/../product/sections/admin-and-verification/types'
 
 const BLUE = 'oklch(0.42 0.175 260)'
+const NAVY = 'oklch(0.18 0.055 261)'
+const MUTED = 'oklch(0.55 0.07 258)'
 
 function getInitials(name: string): string {
   return name
@@ -21,14 +25,57 @@ function getInitials(name: string): string {
 export function AdminRoute() {
   const navigate = useNavigate()
   const { user, loading: authLoading, signOut } = useAuth()
+  const [tab, setTab] = useState<'donations' | 'families'>('families')
   const [donations, setDonations] = useState<DonationRecord[]>([])
+  const [families, setFamilies] = useState<FamilyReviewRecord[]>([])
   const [dataLoading, setDataLoading] = useState(false)
 
   useEffect(() => {
     if (user?.role === 'admin') {
       loadDonations()
+      loadFamilies()
     }
   }, [user?.role])
+
+  async function loadFamilies() {
+    const { data, error } = await supabase
+      .from('family_profiles')
+      .select('*')
+      .order('updated_at', { ascending: false, nullsFirst: false })
+
+    if (!error && data) {
+      setFamilies(data.map(row => ({
+        id: row.id,
+        familyName: row.family_name ?? '',
+        categoryId: row.category_id,
+        status: row.registration_status ?? 'draft',
+        submittedAt: row.updated_at ?? row.created_at ?? '',
+        userEmail: row.email ?? '',
+        story: row.story_uk ?? row.story ?? '',
+        memberName: row.member_name ?? '',
+        memberStatus: row.member_status ?? '',
+        photos: row.gallery_photos ?? (row.photo_url ? [row.photo_url] : []),
+        documents: row.documents ?? [],
+        paymentMethods: row.payment_methods ?? [],
+        rejectionNote: row.rejection_note ?? null,
+      })))
+    }
+  }
+
+  async function handleApproveFamily(familyId: string) {
+    await supabase.from('family_profiles').update({ registration_status: 'approved', rejection_note: null }).eq('id', familyId)
+    setFamilies(prev => prev.map(f => f.id === familyId ? { ...f, status: 'approved', rejectionNote: null } : f))
+  }
+
+  async function handleRejectFamily(familyId: string, note?: string) {
+    await supabase.from('family_profiles').update({ registration_status: 'rejected', rejection_note: note ?? null }).eq('id', familyId)
+    setFamilies(prev => prev.map(f => f.id === familyId ? { ...f, status: 'rejected', rejectionNote: note ?? null } : f))
+  }
+
+  async function openFamilyDocument(path: string): Promise<string | null> {
+    const { data } = await supabase.storage.from('family-documents').createSignedUrl(path, 120)
+    return data?.signedUrl ?? null
+  }
 
   async function loadDonations() {
     setDataLoading(true)
@@ -95,8 +142,31 @@ export function AdminRoute() {
       onNavigateAdmin={() => navigate('/admin')}
       onLogout={signOut}
     >
+      <div className="max-w-5xl mx-auto px-4 pt-6">
+        <div className="flex gap-2">
+          {(['families', 'donations'] as const).map(tb => {
+            const active = tab === tb
+            const label = tb === 'families' ? 'Родини' : 'Донати'
+            return (
+              <button key={tb} onClick={() => setTab(tb)}
+                className="px-4 py-2 rounded-full text-sm font-bold transition-all"
+                style={{ backgroundColor: active ? NAVY : 'oklch(0.95 0.02 258)', color: active ? 'white' : MUTED }}>
+                {label}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
       {dataLoading ? (
         <LoadingState />
+      ) : tab === 'families' ? (
+        <FamiliesReview
+          families={families}
+          onApprove={handleApproveFamily}
+          onReject={handleRejectFamily}
+          onOpenDocument={openFamilyDocument}
+        />
       ) : (
         <DonationsReview
           donations={donations}

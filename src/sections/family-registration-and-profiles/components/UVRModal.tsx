@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { UVRInfo, Locale } from '@/../product/sections/family-registration-and-profiles/types'
+import type { UVRInfo, Locale, RegistrationResult } from '@/../product/sections/family-registration-and-profiles/types'
 
 interface UVRModalProps {
   isOpen: boolean
@@ -8,7 +8,7 @@ interface UVRModalProps {
   modalTitle: string
   selectedCategoryId: string | null
   onClose: () => void
-  onSignIn?: (email: string, uvrCode: string, categoryId: string) => void
+  onRegister?: (email: string, password: string, uvrCode: string, categoryId: string) => Promise<RegistrationResult>
   onNavigateToUVR?: () => void
 }
 
@@ -25,32 +25,49 @@ export function UVRModal({
   modalTitle,
   selectedCategoryId,
   onClose,
-  onSignIn,
+  onRegister,
   onNavigateToUVR,
 }: UVRModalProps) {
   const [activeTab, setActiveTab] = useState<'register' | 'signin'>('register')
   const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [uvrCode, setUvrCode] = useState('')
   const [showError, setShowError] = useState(false)
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [info, setInfo] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   if (!isOpen) return null
 
-  function handleSignIn(e: React.FormEvent) {
+  async function handleSignIn(e: React.FormEvent) {
     e.preventDefault()
-    if (!email || !uvrCode || !selectedCategoryId) return
+    if (!email || !password || !uvrCode || !selectedCategoryId) return
     setShowError(false)
+    setErrorMsg(null)
+    setInfo(null)
     setIsSubmitting(true)
-    // Simulate a brief loading state before calling onSignIn
-    setTimeout(() => {
-      setIsSubmitting(false)
-      onSignIn?.(email, uvrCode, selectedCategoryId)
-    }, 800)
+    const result = await onRegister?.(email, password, uvrCode, selectedCategoryId)
+    setIsSubmitting(false)
+    if (!result || !result.ok) {
+      setErrorMsg(result?.error ?? null)
+      setShowError(true)
+      return
+    }
+    if (result.needsConfirmation) {
+      setInfo(locale === 'uk'
+        ? 'Перевірте пошту, щоб підтвердити реєстрацію, після чого увійдіть.'
+        : 'Check your email to confirm your registration, then sign in.')
+      return
+    }
+    // Active session — the route navigates to the family dashboard; close the modal.
+    onClose()
   }
 
   function handleTabChange(tab: 'register' | 'signin') {
     setActiveTab(tab)
     setShowError(false)
+    setErrorMsg(null)
+    setInfo(null)
   }
 
   return (
@@ -211,7 +228,16 @@ export function UVRModal({
                     <circle cx="8" cy="8" r="7" stroke="currentColor" strokeWidth="1.5" />
                     <path d="M8 5v4M8 11v.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                   </svg>
-                  {uvrInfo.errorMessage[locale]}
+                  {errorMsg ?? uvrInfo.errorMessage[locale]}
+                </div>
+              )}
+
+              {info && (
+                <div
+                  className="p-3.5 rounded-xl text-sm"
+                  style={{ backgroundColor: 'oklch(0.95 0.06 155)', color: 'oklch(0.40 0.13 155)' }}
+                >
+                  {info}
                 </div>
               )}
 
@@ -232,6 +258,30 @@ export function UVRModal({
                     backgroundColor: 'white',
                   }}
                   placeholder="name@example.com"
+                  onFocus={e => { e.currentTarget.style.borderColor = BLUE; e.currentTarget.style.boxShadow = `0 0 0 3px ${BLUE}15` }}
+                  onBlur={e => { e.currentTarget.style.borderColor = BORDER; e.currentTarget.style.boxShadow = 'none' }}
+                  required
+                />
+              </div>
+
+              {/* Password field */}
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider mb-1.5" style={{ color: 'oklch(0.55 0.07 258)' }}>
+                  {locale === 'uk' ? 'Пароль' : 'Password'}
+                </label>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  minLength={6}
+                  className="w-full px-4 py-3 rounded-xl text-sm outline-none transition-all"
+                  style={{
+                    border: `1.5px solid ${BORDER}`,
+                    color: NAVY,
+                    fontFamily: "'DM Sans', sans-serif",
+                    backgroundColor: 'white',
+                  }}
+                  placeholder={locale === 'uk' ? 'Мінімум 6 символів' : 'At least 6 characters'}
                   onFocus={e => { e.currentTarget.style.borderColor = BLUE; e.currentTarget.style.boxShadow = `0 0 0 3px ${BLUE}15` }}
                   onBlur={e => { e.currentTarget.style.borderColor = BORDER; e.currentTarget.style.boxShadow = 'none' }}
                   required
@@ -264,15 +314,15 @@ export function UVRModal({
               {/* Submit */}
               <button
                 type="submit"
-                disabled={!email || !uvrCode || isSubmitting}
+                disabled={!email || !password || !uvrCode || isSubmitting}
                 className="w-full py-4 rounded-full font-black text-base text-white transition-all duration-200 hover:-translate-y-0.5 disabled:cursor-not-allowed"
                 style={{
-                  backgroundColor: email && uvrCode && !isSubmitting ? CORAL : 'oklch(0.89 0.02 258)',
-                  color: email && uvrCode && !isSubmitting ? 'white' : 'oklch(0.62 0.05 258)',
-                  boxShadow: email && uvrCode && !isSubmitting ? `0 6px 22px -4px ${CORAL}50` : 'none',
+                  backgroundColor: email && password && uvrCode && !isSubmitting ? CORAL : 'oklch(0.89 0.02 258)',
+                  color: email && password && uvrCode && !isSubmitting ? 'white' : 'oklch(0.62 0.05 258)',
+                  boxShadow: email && password && uvrCode && !isSubmitting ? `0 6px 22px -4px ${CORAL}50` : 'none',
                 }}
-                onMouseEnter={e => { if (email && uvrCode) e.currentTarget.style.backgroundColor = 'oklch(0.55 0.20 24)' }}
-                onMouseLeave={e => { if (email && uvrCode) e.currentTarget.style.backgroundColor = CORAL }}
+                onMouseEnter={e => { if (email && password && uvrCode) e.currentTarget.style.backgroundColor = 'oklch(0.55 0.20 24)' }}
+                onMouseLeave={e => { if (email && password && uvrCode) e.currentTarget.style.backgroundColor = CORAL }}
               >
                 {isSubmitting ? (
                   <span className="flex items-center justify-center gap-2">

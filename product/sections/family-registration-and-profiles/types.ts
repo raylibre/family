@@ -52,17 +52,22 @@ export interface FamilyDashboardSubmitData {
   photoFile: File | null;
 }
 
+export interface RegistrationResult {
+  ok: boolean;
+  /** Email confirmation is required — no active session yet. */
+  needsConfirmation?: boolean;
+  error?: string;
+}
+
 export interface FamilyRegistrationAndProfilesProps {
   categories: FamilyCategory[];
   uvrInfo: UVRInfo;
   content: Content;
   locale?: Locale;
-  /** Called when the user successfully signs in with their UVR email and code */
-  onSignIn?: (email: string, uvrCode: string, categoryId: string) => void;
+  /** Create the family account: email + password gated by the UVR code. */
+  onRegister?: (email: string, password: string, uvrCode: string, categoryId: string) => Promise<RegistrationResult>;
   /** Called when the user clicks the link to go to the UVR website */
   onNavigateToUVR?: () => void;
   /** Called when the user toggles the language */
   onLocaleChange?: (locale: Locale) => void;
-  /** Called when the family submits their CV from the dashboard */
-  onSubmit?: (data: FamilyDashboardSubmitData) => void;
 }

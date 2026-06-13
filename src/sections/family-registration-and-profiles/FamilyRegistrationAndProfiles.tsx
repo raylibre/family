@@ -8,9 +8,10 @@ export default function FamilyRegistrationAndProfilesPreview() {
       uvrInfo={data.uvrInfo}
       content={data.content}
       locale="uk"
-      onSignIn={(email, code, categoryId) =>
-        console.log('Sign in:', { email, code, categoryId })
-      }
+      onRegister={async (email, password, code, categoryId) => {
+        console.log('Register:', { email, password, code, categoryId })
+        return { ok: true }
+      }}
       onNavigateToUVR={() => console.log('Navigate to UVR:', data.uvrInfo.url)}
       onLocaleChange={(locale) => console.log('Locale:', locale)}
     />

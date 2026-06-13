@@ -18,7 +18,8 @@ interface FamilyListViewProps {
   content: PageContent
   selectedCategoryId: string | null
   onChangeCategory: () => void
-  onDonate?: (familyId: string, amount: number, note?: string) => void
+  donorEmail?: string
+  onDonate?: (familyId: string, amount: number, note?: string, method?: string) => void
 }
 
 export function FamilyListView({
@@ -28,6 +29,7 @@ export function FamilyListView({
   content,
   selectedCategoryId,
   onChangeCategory,
+  donorEmail,
   onDonate,
 }: FamilyListViewProps) {
   const filteredFamilies = selectedCategoryId
@@ -96,6 +98,7 @@ export function FamilyListView({
               categories={categories}
               locale={locale}
               content={content}
+              donorEmail={donorEmail}
               onDonate={onDonate}
             />
           ))}
