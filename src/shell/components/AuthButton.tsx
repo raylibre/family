@@ -1,6 +1,7 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { UserMenu } from './UserMenu'
-import { SignInModal } from './SignInModal'
+import { LoginModal } from './LoginModal'
 import type { UserMenuUser } from './UserMenu'
 import type { Locale } from './AppShell'
 
@@ -14,12 +15,15 @@ interface AuthButtonProps {
 }
 
 export function AuthButton({ user, locale = 'uk', onNavigateAdmin, onLogout }: AuthButtonProps) {
-  const [showSignIn, setShowSignIn] = useState(false)
+  const navigate = useNavigate()
+  const [showLogin, setShowLogin] = useState(false)
 
   if (user) {
     return (
       <UserMenu
         user={user}
+        locale={locale}
+        onNavigateAccount={() => navigate(user.role === 'family' ? '/family-dashboard' : '/account')}
         onNavigateAdmin={user.role === 'admin' ? onNavigateAdmin : undefined}
         onLogout={onLogout}
       />
@@ -29,7 +33,7 @@ export function AuthButton({ user, locale = 'uk', onNavigateAdmin, onLogout }: A
   return (
     <>
       <button
-        onClick={() => setShowSignIn(true)}
+        onClick={() => setShowLogin(true)}
         className="px-4 py-1.5 text-xs font-bold tracking-widest uppercase rounded-full border-2 transition-all duration-150"
         style={{ borderColor: BLUE, color: BLUE }}
         onMouseEnter={e => {
@@ -41,9 +45,9 @@ export function AuthButton({ user, locale = 'uk', onNavigateAdmin, onLogout }: A
           e.currentTarget.style.color = BLUE
         }}
       >
-        {locale === 'uk' ? 'Увійти як донатер' : 'Sign In as Donor'}
+        {locale === 'uk' ? 'Увійти' : 'Sign In'}
       </button>
-      {showSignIn && <SignInModal onClose={() => setShowSignIn(false)} />}
+      {showLogin && <LoginModal locale={locale} onClose={() => setShowLogin(false)} />}
     </>
   )
 }

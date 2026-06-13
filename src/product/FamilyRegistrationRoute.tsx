@@ -4,54 +4,35 @@ import { supabase } from '../lib/supabase'
 import { AppShell } from '../shell/components/AppShell'
 import { useAuth } from '../hooks/useAuth'
 import { FamilyRegistrationAndProfiles } from '../sections/family-registration-and-profiles/components/FamilyRegistrationAndProfiles'
-import type { FamilyDashboardSubmitData } from '@/../product/sections/family-registration-and-profiles/types'
-import type { Locale } from '@/../product/sections/family-registration-and-profiles/types'
+import { ensureFamilyRecord, saveRegistrationIntent, clearRegistrationIntent } from '../lib/family'
+import type { Locale, RegistrationResult } from '@/../product/sections/family-registration-and-profiles/types'
 import data from '@/../product/sections/family-registration-and-profiles/data.json'
 
 export function FamilyRegistrationRoute() {
   const navigate = useNavigate()
   const { user, signOut } = useAuth()
   const [locale, setLocale] = useState<Locale>('uk')
-  const [profileId, setProfileId] = useState<string | null>(null)
 
-  async function handleSignIn(email: string, uvrCode: string, categoryId: string) {
-    const { data: row } = await supabase
-      .from('family_profiles')
-      .insert({ email, uvr_code: uvrCode, category_id: categoryId })
-      .select('id')
-      .single()
-    if (row) setProfileId(row.id)
-  }
+  async function handleRegister(
+    email: string,
+    password: string,
+    uvrCode: string,
+    categoryId: string,
+  ): Promise<RegistrationResult> {
+    const { data: signUp, error } = await supabase.auth.signUp({ email, password })
+    if (error) return { ok: false, error: error.message }
 
-  async function handleSubmit(formData: FamilyDashboardSubmitData) {
-    if (!profileId) return
+    // Persist the intent so we can finish creating the row after email confirmation.
+    saveRegistrationIntent({ uvrCode, categoryId })
 
-    let photoUrl: string | null = null
-    if (formData.photoFile) {
-      const ext = formData.photoFile.name.split('.').pop() ?? 'jpg'
-      const path = `${profileId}.${ext}`
-      const { error } = await supabase.storage
-        .from('family-photos')
-        .upload(path, formData.photoFile, { upsert: true })
-      if (!error) {
-        const { data: pub } = supabase.storage.from('family-photos').getPublicUrl(path)
-        photoUrl = pub.publicUrl
-      }
+    if (!signUp.session || !signUp.user) {
+      return { ok: true, needsConfirmation: true }
     }
 
-    await supabase.from('family_profiles').update({
-      family_name: formData.familyName,
-      photo_url: photoUrl,
-      story: formData.story,
-      member_name: formData.memberName,
-      member_rank: formData.memberRank,
-      front_line_confirmed: formData.frontLineConfirmed,
-      children: formData.children,
-      selected_needs: formData.selectedNeeds,
-      custom_need: formData.customNeed,
-      cv_submitted: true,
-      updated_at: new Date().toISOString(),
-    }).eq('id', profileId)
+    await ensureFamilyRecord(signUp.user.id, email, { uvrCode, categoryId })
+    clearRegistrationIntent()
+    navigate('/family-dashboard')
+    return { ok: true }
   }
 
   return (
@@ -67,10 +48,9 @@ export function FamilyRegistrationRoute() {
         uvrInfo={data.uvrInfo}
         content={data.content}
         locale={locale}
-        onSignIn={handleSignIn}
+        onRegister={handleRegister}
         onNavigateToUVR={() => window.open(data.uvrInfo.url, '_blank')}
         onLocaleChange={setLocale}
-        onSubmit={handleSubmit}
       />
     </AppShell>
   )

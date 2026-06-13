@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
-import { LogOut, ShieldCheck, ChevronDown } from 'lucide-react'
+import { LogOut, ShieldCheck, ChevronDown, LayoutDashboard } from 'lucide-react'
+import type { Locale } from './AppShell'
 
 export interface UserMenuUser {
   name: string
@@ -10,6 +11,8 @@ export interface UserMenuUser {
 
 interface UserMenuProps {
   user: UserMenuUser
+  locale?: Locale
+  onNavigateAccount?: () => void
   onNavigateAdmin?: () => void
   onLogout?: () => void
 }
@@ -46,9 +49,15 @@ function Avatar({ user }: { user: UserMenuUser }) {
   )
 }
 
-export function UserMenu({ user, onNavigateAdmin, onLogout }: UserMenuProps) {
+export function UserMenu({ user, locale = 'uk', onNavigateAccount, onNavigateAdmin, onLogout }: UserMenuProps) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+
+  const accountLabel = user.role === 'family'
+    ? (locale === 'uk' ? 'Кабінет родини' : 'Family dashboard')
+    : (locale === 'uk' ? 'Мій кабінет' : 'My cabinet')
+  const logoutLabel = locale === 'uk' ? 'Вийти' : 'Logout'
+  const adminLabel = locale === 'uk' ? 'Адмін-панель' : 'Admin Panel'
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -99,6 +108,22 @@ export function UserMenu({ user, onNavigateAdmin, onLogout }: UserMenuProps) {
             )}
           </div>
 
+          {onNavigateAccount && (
+            <>
+              <div className="h-px mx-2 my-1" style={{ backgroundColor: BLUE_LIGHT }} />
+              <button
+                onClick={() => { onNavigateAccount(); setOpen(false) }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 text-sm transition-colors"
+                style={{ fontFamily: "'DM Sans', sans-serif", color: NAVY }}
+                onMouseEnter={e => (e.currentTarget.style.backgroundColor = BLUE_LIGHT)}
+                onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}
+              >
+                <LayoutDashboard size={15} style={{ color: BLUE }} className="flex-shrink-0" />
+                {accountLabel}
+              </button>
+            </>
+          )}
+
           {user.role === 'admin' && onNavigateAdmin && (
             <>
               <div className="h-px mx-2 my-1" style={{ backgroundColor: BLUE_LIGHT }} />
@@ -110,7 +135,7 @@ export function UserMenu({ user, onNavigateAdmin, onLogout }: UserMenuProps) {
                 onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}
               >
                 <ShieldCheck size={15} style={{ color: BLUE }} className="flex-shrink-0" />
-                Admin Panel
+                {adminLabel}
               </button>
             </>
           )}
@@ -124,7 +149,7 @@ export function UserMenu({ user, onNavigateAdmin, onLogout }: UserMenuProps) {
             onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}
           >
             <LogOut size={15} className="flex-shrink-0" />
-            Logout
+            {logoutLabel}
           </button>
         </div>
       )}

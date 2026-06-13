@@ -28,11 +28,12 @@ interface Props {
   family: Family
   categories: DonorCategory[]
   locale: Locale
+  donorEmail?: string
   onBack: () => void
-  onDonate?: (familyId: string, amount: number, note?: string) => void
+  onDonate?: (familyId: string, amount: number, note?: string, method?: string) => void
 }
 
-export function FamilyProfilePage({ family, categories, locale, onBack, onDonate }: Props) {
+export function FamilyProfilePage({ family, categories, locale, donorEmail, onBack, onDonate }: Props) {
   const [selectedAmount, setSelectedAmount] = useState<number | null>(null)
   const [imgError, setImgError] = useState(false)
   const [showModal, setShowModal] = useState(false)
@@ -145,8 +146,8 @@ export function FamilyProfilePage({ family, categories, locale, onBack, onDonate
         </div>
       </div>
 
-      {/* Photo gallery */}
-      {family.photos && family.photos.length > 0 && (
+      {/* Photo gallery — the hero already shows photos[0], so list the rest */}
+      {family.photos && family.photos.length > 1 && (
         <div className="flex flex-col gap-3">
           <h2 className="text-lg font-black" style={{ color: NAVY }}>
             {locale === 'uk' ? 'Фотографії' : 'Photos'}
@@ -155,7 +156,7 @@ export function FamilyProfilePage({ family, categories, locale, onBack, onDonate
             className="flex gap-3 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden"
             style={{ scrollSnapType: 'x mandatory', scrollbarWidth: 'none' } as React.CSSProperties}
           >
-            {family.photos.map((src, i) => (
+            {family.photos.slice(1).map((src, i) => (
               <div
                 key={i}
                 className="flex-shrink-0 rounded-xl overflow-hidden"
@@ -200,7 +201,7 @@ export function FamilyProfilePage({ family, categories, locale, onBack, onDonate
         ) : (
           <div className="flex flex-col items-center gap-3 w-full max-w-xs">
             <div className="flex gap-2 flex-wrap justify-center">
-              {[10, 25, 50].map(amt => (
+              {[25, 50, 100].map(amt => (
                 <button
                   key={amt}
                   onClick={() => setSelectedAmount(selectedAmount === amt ? null : amt)}
@@ -221,7 +222,7 @@ export function FamilyProfilePage({ family, categories, locale, onBack, onDonate
                   color: selectedAmount === remaining ? p.textOnSolid : p.tagText,
                 }}
               >
-                {locale === 'uk' ? 'Заповнити' : 'Fill the jar'} (${remaining})
+                {locale === 'uk' ? 'Заповнити банку' : 'Fill the jar'} (${remaining})
               </button>
             </div>
 
@@ -314,9 +315,10 @@ export function FamilyProfilePage({ family, categories, locale, onBack, onDonate
         <DonationModal
           family={family}
           amount={selectedAmount}
-          cardNumber={family.cardNumber}
+          locale={locale}
+          donorEmail={donorEmail}
           onClose={() => setShowModal(false)}
-          onConfirm={(familyId, amount, note) => onDonate?.(familyId, amount, note)}
+          onConfirm={(familyId, amount, note, method) => onDonate?.(familyId, amount, note, method)}
         />
       )}
     </div>

@@ -1,5 +1,9 @@
 import { useState, useRef } from 'react'
-import type { Family } from '@/../product/sections/donor-browse-and-connect/types'
+import type { Family, PaymentMethod, Locale } from '@/../product/sections/donor-browse-and-connect/types'
+import { paymentMeta } from '../../../lib/familyOptions'
+import { buildMethodAction } from '../../../lib/paymentLinks'
+import type { MethodAction, DonationContext } from '../../../lib/paymentLinks'
+import { LoginModal } from '../../../shell/components/LoginModal'
 
 const BLUE       = 'oklch(0.42 0.175 260)'
 const CORAL      = 'oklch(0.68 0.20 24)'
@@ -7,37 +11,107 @@ const CORAL_DEEP = 'oklch(0.55 0.20 24)'
 const NAVY       = 'oklch(0.18 0.055 261)'
 const CREAM      = 'oklch(0.985 0.012 75)'
 const BORDER     = 'oklch(0.91 0.025 258)'
-
-const DEMO_CARD = '4149 6501 0001 2345'
+const GREEN      = 'oklch(0.42 0.14 155)'
+const MUTED      = 'oklch(0.55 0.07 258)'
 
 interface DonationModalProps {
   family: Family
   amount: number
-  cardNumber?: string
+  locale?: Locale
+  /** Email of the signed-in donor, if any. When set, the modal skips the
+   *  anonymous-vs-track choice and records the donation against this email. */
+  donorEmail?: string
   onClose: () => void
-  onConfirm?: (familyId: string, amount: number, note?: string) => void
+  onConfirm?: (familyId: string, amount: number, note?: string, method?: string) => void
 }
 
-type Step = 'instructions' | 'confirm' | 'success'
+type Step = 'identity' | 'methods' | 'confirm' | 'success'
+
+const T = {
+  uk: {
+    donateTo: 'Підтримати',
+    done: '✓ Готово',
+    identityTitle: 'Як ви хочете передати допомогу?',
+    track: 'Відстежувати мою допомогу',
+    trackSub: 'Увійдіть або зареєструйтесь, щоб бачити історію та слідкувати за родиною.',
+    anon: 'Передати анонімно',
+    anonSub: 'Без реєстрації. Кошти все одно йдуть напряму родині.',
+    donatingAs: 'Ви передаєте як',
+    chooseMethod: 'Оберіть зручний спосіб переказу',
+    directNote: 'Кошти йдуть напряму родині. Після переказу поверніться та підтвердіть нижче.',
+    noMethods: 'Родина ще не додала способів підтримки. Зверніться до адміністратора платформи.',
+    sentMoney: 'Я переказав(ла) кошти →',
+    amountSent: 'Сума, яку ви переказали (USD)',
+    noteLabel: 'Коментар',
+    optional: '(необовʼязково)',
+    notePh: 'Додайте коментар до переказу…',
+    submit: 'Підтвердити переказ',
+    back: '← Назад',
+    close: 'Закрити',
+    thanks: 'Дякуємо за вашу підтримку!',
+    recorded: 'Ваш внесок записано та очікує підтвердження адміністратора. Банка оновиться після підтвердження — зазвичай протягом 24 годин.',
+    myCabinet: 'Мій кабінет',
+    open: 'Відкрити',
+    copy: 'Копіювати',
+    copied: '✓ Скопійовано',
+    amountToSend: 'Сума до переказу',
+    reference: 'Призначення',
+    prefilled: 'Сума вже підставлена у застосунку.',
+    enterIn: (a: string) => `Введіть ${a} у застосунку.`,
+  },
+  en: {
+    donateTo: 'Donate to',
+    done: '✓ Done',
+    identityTitle: 'How would you like to give?',
+    track: 'Track my help',
+    trackSub: 'Sign in or register to see your history and follow the family.',
+    anon: 'Give anonymously',
+    anonSub: 'No account needed. Funds still go directly to the family.',
+    donatingAs: 'Donating as',
+    chooseMethod: 'Choose a transfer method',
+    directNote: 'Funds go directly to the family. After transferring, come back and confirm below.',
+    noMethods: 'This family hasn’t added support methods yet. Please reach out to the platform admin.',
+    sentMoney: 'I’ve sent the money →',
+    amountSent: 'Amount you sent (USD)',
+    noteLabel: 'Note',
+    optional: '(optional)',
+    notePh: 'Add a note about your transfer…',
+    submit: 'Submit confirmation',
+    back: '← Back',
+    close: 'Close',
+    thanks: 'Thank you for your support!',
+    recorded: 'Your donation is recorded and pending admin review. The jar will update once approved — usually within 24 hours.',
+    myCabinet: 'My cabinet',
+    open: 'Open',
+    copy: 'Copy',
+    copied: '✓ Copied',
+    amountToSend: 'Amount to send',
+    reference: 'Reference',
+    prefilled: 'The amount is pre-filled in the app.',
+    enterIn: (a: string) => `Enter ${a} in the app.`,
+  },
+}
 
 export function DonationModal({
-  family, amount, cardNumber, onClose, onConfirm,
+  family, amount, locale = 'uk', donorEmail, onClose, onConfirm,
 }: DonationModalProps) {
-  const displayCard = cardNumber ?? DEMO_CARD
-  const [step, setStep] = useState<Step>('instructions')
+  const t = T[locale]
+  const methods: PaymentMethod[] = (family.paymentMethods ?? []).filter(m => m.value)
+  const ctx: DonationContext = { amountUsd: amount, familyName: family.name, locale }
+
+  const [step, setStep] = useState<Step>(donorEmail ? 'methods' : 'identity')
   const [confirmAmount, setConfirmAmount] = useState(String(amount))
   const [note, setNote] = useState('')
-  const [copied, setCopied] = useState(false)
+  const [usedMethod, setUsedMethod] = useState<string | undefined>(undefined)
+  const [showLogin, setShowLogin] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
-  function copyCard() {
-    navigator.clipboard.writeText(displayCard).catch(() => {})
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2200)
-  }
+  // If the donor signs in while on the identity step (LoginModal closes itself
+  // on success), advance past it without a setState-in-effect.
+  const effectiveStep: Step = step === 'identity' && donorEmail ? 'methods' : step
 
   function handleConfirm() {
-    onConfirm?.(family.id, Number(confirmAmount) || amount, note || undefined)
+    onConfirm?.(family.id, Number(confirmAmount) || amount, note || undefined, usedMethod)
     setStep('success')
   }
 
@@ -49,27 +123,15 @@ export function DonationModal({
     >
       <div
         className="relative w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl overflow-hidden flex flex-col"
-        style={{
-          backgroundColor: 'white',
-          maxHeight: '92vh',
-          fontFamily: "'DM Sans', system-ui, sans-serif",
-        }}
+        style={{ backgroundColor: 'white', maxHeight: '92vh', fontFamily: "'DM Sans', system-ui, sans-serif" }}
       >
         {/* ── Header ── */}
-        <div
-          className="flex items-start justify-between px-6 pt-6 pb-5"
-          style={{ borderBottom: `1.5px solid ${BORDER}` }}
-        >
+        <div className="flex items-start justify-between px-6 pt-6 pb-5" style={{ borderBottom: `1.5px solid ${BORDER}` }}>
           <div>
-            <p
-              className="text-xs font-bold uppercase tracking-widest mb-0.5"
-              style={{ color: 'oklch(0.55 0.07 258)' }}
-            >
-              {step === 'success' ? '✓ Done' : 'Donate to'}
+            <p className="text-xs font-bold uppercase tracking-widest mb-0.5" style={{ color: MUTED }}>
+              {effectiveStep === 'success' ? t.done : t.donateTo}
             </p>
-            <h2 className="text-lg font-black" style={{ color: NAVY }}>
-              {family.name}
-            </h2>
+            <h2 className="text-lg font-black" style={{ color: NAVY }}>{family.name}</h2>
           </div>
           <button
             onClick={onClose}
@@ -88,160 +150,76 @@ export function DonationModal({
         {/* ── Scrollable body ── */}
         <div className="overflow-y-auto flex-1 px-6 py-5 flex flex-col gap-5">
 
-          {/* ── SUCCESS ── */}
-          {step === 'success' && (
-            <div className="flex flex-col items-center text-center gap-5 py-4">
-              <div
-                className="w-16 h-16 rounded-full flex items-center justify-center"
-                style={{ backgroundColor: 'oklch(0.93 0.10 155)' }}
-              >
-                <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
-                  <path d="M5 13l6 6 10-10" stroke="oklch(0.42 0.14 155)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </div>
-              <div>
-                <p className="text-lg font-black" style={{ color: NAVY }}>Thank you for your support!</p>
-                <p className="text-sm mt-2 leading-relaxed" style={{ color: 'oklch(0.48 0.07 258)' }}>
-                  Your donation is recorded and pending admin review. The jar will update once approved — usually within 24 hours.
-                </p>
-              </div>
-
-              {/* Soft login nudge */}
-              <div
-                className="w-full rounded-2xl px-5 py-4 text-left"
-                style={{ backgroundColor: 'oklch(0.97 0.018 258)', border: '1.5px solid oklch(0.91 0.025 258)' }}
-              >
-                <p className="text-xs font-black uppercase tracking-wider mb-1" style={{ color: BLUE }}>
-                  Get more from your giving
-                </p>
-                <p className="text-sm leading-relaxed mb-3" style={{ color: 'oklch(0.42 0.07 258)' }}>
-                  Create a free account to track your donations and receive updates from the families you've supported.
-                </p>
-                <div className="flex gap-2">
-                  <a
-                    href="/signup"
-                    className="flex-1 py-2.5 rounded-full text-xs font-black text-center text-white transition-all"
-                    style={{ backgroundColor: BLUE }}
-                    onMouseEnter={e => { (e.currentTarget as HTMLAnchorElement).style.backgroundColor = 'oklch(0.30 0.14 260)' }}
-                    onMouseLeave={e => { (e.currentTarget as HTMLAnchorElement).style.backgroundColor = BLUE }}
-                  >
-                    Create account
-                  </a>
-                  <a
-                    href="/login"
-                    className="flex-1 py-2.5 rounded-full text-xs font-black text-center transition-all"
-                    style={{ backgroundColor: 'white', color: BLUE, border: `1.5px solid ${BLUE}` }}
-                    onMouseEnter={e => { (e.currentTarget as HTMLAnchorElement).style.backgroundColor = 'oklch(0.95 0.022 258)' }}
-                    onMouseLeave={e => { (e.currentTarget as HTMLAnchorElement).style.backgroundColor = 'white' }}
-                  >
-                    Sign in
-                  </a>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ── STEP 1: Card + Instructions ── */}
-          {step === 'instructions' && (
+          {/* ── STEP: Identity (anonymous vs. track) ── */}
+          {effectiveStep === 'identity' && (
             <>
-              {/* Amount badge */}
-              <div
-                className="self-start px-4 py-1.5 rounded-full text-base font-black"
-                style={{ backgroundColor: 'oklch(0.95 0.025 258)', color: NAVY }}
+              <AmountBadge amount={amount} />
+              <p className="text-sm font-bold" style={{ color: NAVY }}>{t.identityTitle}</p>
+
+              <button
+                onClick={() => setShowLogin(true)}
+                className="w-full text-left rounded-2xl px-5 py-4 transition-all"
+                style={{ border: `2px solid ${BLUE}`, backgroundColor: 'oklch(0.97 0.018 258)' }}
+                onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'oklch(0.95 0.025 258)' }}
+                onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'oklch(0.97 0.018 258)' }}
               >
-                ${amount}
-              </div>
+                <p className="text-sm font-black" style={{ color: BLUE }}>{t.track}</p>
+                <p className="text-xs mt-1 leading-relaxed" style={{ color: MUTED }}>{t.trackSub}</p>
+              </button>
 
-              <div className="flex flex-col gap-4">
-                {/* Step 1 */}
-                <div className="flex gap-3 items-start">
-                  <div
-                    className="w-7 h-7 rounded-full flex-shrink-0 flex items-center justify-center text-xs font-black text-white"
-                    style={{ backgroundColor: BLUE }}
-                  >
-                    1
-                  </div>
-                  <div>
-                    <p className="text-sm font-bold" style={{ color: NAVY }}>Copy the card number</p>
-                    <p className="text-xs mt-0.5" style={{ color: 'oklch(0.48 0.07 258)' }}>
-                      Use it in your banking app to send the money directly to the family
-                    </p>
-                  </div>
-                </div>
-
-                {/* Card number box */}
-                <div
-                  className="flex items-center justify-between rounded-2xl px-4 py-3.5"
-                  style={{ backgroundColor: CREAM, border: `1.5px solid ${BORDER}` }}
-                >
-                  <span
-                    className="text-xl font-black tracking-widest"
-                    style={{ color: NAVY, letterSpacing: '0.12em' }}
-                  >
-                    {displayCard}
-                  </span>
-                  <button
-                    onClick={copyCard}
-                    className="ml-3 px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-150 flex-shrink-0"
-                    style={{
-                      backgroundColor: copied ? 'oklch(0.93 0.10 155)' : 'oklch(0.95 0.025 258)',
-                      color: copied ? 'oklch(0.42 0.14 155)' : BLUE,
-                    }}
-                  >
-                    {copied ? '✓ Copied' : 'Copy'}
-                  </button>
-                </div>
-
-                {/* Step 2 */}
-                <div className="flex gap-3 items-start">
-                  <div
-                    className="w-7 h-7 rounded-full flex-shrink-0 flex items-center justify-center text-xs font-black text-white"
-                    style={{ backgroundColor: BLUE }}
-                  >
-                    2
-                  </div>
-                  <div>
-                    <p className="text-sm font-bold" style={{ color: NAVY }}>
-                      Transfer ${amount} via your banking app
-                    </p>
-                    <p className="text-xs mt-0.5" style={{ color: 'oklch(0.48 0.07 258)' }}>
-                      We never handle funds — this is a direct card-to-card transfer to the family
-                    </p>
-                  </div>
-                </div>
-
-                {/* Step 3 */}
-                <div className="flex gap-3 items-start">
-                  <div
-                    className="w-7 h-7 rounded-full flex-shrink-0 flex items-center justify-center text-xs font-black text-white"
-                    style={{ backgroundColor: BLUE }}
-                  >
-                    3
-                  </div>
-                  <div>
-                    <p className="text-sm font-bold" style={{ color: NAVY }}>Come back and confirm below</p>
-                    <p className="text-xs mt-0.5" style={{ color: 'oklch(0.48 0.07 258)' }}>
-                      Your donation is logged and reviewed — the jar updates once approved
-                    </p>
-                  </div>
-                </div>
-              </div>
+              <button
+                onClick={() => setStep('methods')}
+                className="w-full text-left rounded-2xl px-5 py-4 transition-all"
+                style={{ border: `1.5px solid ${BORDER}`, backgroundColor: 'white' }}
+                onMouseEnter={e => { e.currentTarget.style.backgroundColor = CREAM }}
+                onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'white' }}
+              >
+                <p className="text-sm font-black" style={{ color: NAVY }}>{t.anon}</p>
+                <p className="text-xs mt-1 leading-relaxed" style={{ color: MUTED }}>{t.anonSub}</p>
+              </button>
             </>
           )}
 
-          {/* ── STEP 2: Confirmation form ── */}
-          {step === 'confirm' && (
+          {/* ── STEP: Methods ── */}
+          {effectiveStep === 'methods' && (
             <>
-              {/* Amount field */}
+              <AmountBadge amount={amount} />
+
+              {donorEmail && (
+                <p className="text-xs" style={{ color: MUTED }}>
+                  {t.donatingAs} <span className="font-bold" style={{ color: NAVY }}>{donorEmail}</span>
+                </p>
+              )}
+
+              {methods.length > 0 ? (
+                <div className="flex flex-col gap-3">
+                  <p className="text-sm font-bold" style={{ color: NAVY }}>{t.chooseMethod}</p>
+                  {methods.map((m, i) => (
+                    <PaymentRow
+                      key={i}
+                      method={m}
+                      ctx={ctx}
+                      locale={locale}
+                      onUse={() => setUsedMethod(m.type)}
+                    />
+                  ))}
+                  <p className="text-xs" style={{ color: MUTED }}>{t.directNote}</p>
+                </div>
+              ) : (
+                <div className="px-5 py-4 rounded-xl text-sm" style={{ backgroundColor: 'oklch(0.96 0.015 258)', color: MUTED }}>
+                  {t.noMethods}
+                </div>
+              )}
+            </>
+          )}
+
+          {/* ── STEP: Confirmation form ── */}
+          {effectiveStep === 'confirm' && (
+            <>
               <div>
-                <label className="block text-sm font-bold mb-1.5" style={{ color: NAVY }}>
-                  Amount you sent (USD)
-                </label>
-                <div
-                  className="flex items-center rounded-xl px-4 py-3 transition-colors"
-                  style={{ border: `1.5px solid ${BORDER}` }}
-                >
-                  <span className="text-sm mr-2" style={{ color: 'oklch(0.55 0.07 258)' }}>$</span>
+                <label className="block text-sm font-bold mb-1.5" style={{ color: NAVY }}>{t.amountSent}</label>
+                <div className="flex items-center rounded-xl px-4 py-3" style={{ border: `1.5px solid ${BORDER}` }}>
+                  <span className="text-sm mr-2" style={{ color: MUTED }}>$</span>
                   <input
                     type="number"
                     value={confirmAmount}
@@ -253,78 +231,83 @@ export function DonationModal({
                 </div>
               </div>
 
-              {/* Screenshot upload */}
               <div>
                 <label className="block text-sm font-bold mb-1.5" style={{ color: NAVY }}>
-                  Screenshot{' '}
-                  <span className="font-normal" style={{ color: 'oklch(0.55 0.07 258)' }}>(optional)</span>
+                  {locale === 'uk' ? 'Скриншот' : 'Screenshot'}{' '}
+                  <span className="font-normal" style={{ color: MUTED }}>{t.optional}</span>
                 </label>
                 <button
                   onClick={() => fileRef.current?.click()}
                   className="w-full rounded-xl px-4 py-3.5 text-sm font-medium text-left transition-colors"
-                  style={{
-                    border: `1.5px dashed oklch(0.87 0.03 258)`,
-                    color: 'oklch(0.55 0.07 258)',
-                    backgroundColor: 'oklch(0.985 0.012 75)',
-                  }}
+                  style={{ border: `1.5px dashed oklch(0.87 0.03 258)`, color: MUTED, backgroundColor: CREAM }}
                   onMouseEnter={e => { e.currentTarget.style.borderColor = BLUE; e.currentTarget.style.color = BLUE }}
-                  onMouseLeave={e => { e.currentTarget.style.borderColor = 'oklch(0.87 0.03 258)'; e.currentTarget.style.color = 'oklch(0.55 0.07 258)' }}
+                  onMouseLeave={e => { e.currentTarget.style.borderColor = 'oklch(0.87 0.03 258)'; e.currentTarget.style.color = MUTED }}
                 >
-                  + Upload transfer screenshot
+                  + {locale === 'uk' ? 'Завантажити скриншот переказу' : 'Upload transfer screenshot'}
                 </button>
                 <input ref={fileRef} type="file" accept="image/*" className="hidden" />
               </div>
 
-              {/* Note */}
               <div>
                 <label className="block text-sm font-bold mb-1.5" style={{ color: NAVY }}>
-                  Note{' '}
-                  <span className="font-normal" style={{ color: 'oklch(0.55 0.07 258)' }}>(optional)</span>
+                  {t.noteLabel}{' '}
+                  <span className="font-normal" style={{ color: MUTED }}>{t.optional}</span>
                 </label>
                 <textarea
-                  placeholder="Add a note about your transfer…"
+                  placeholder={t.notePh}
                   value={note}
                   onChange={e => setNote(e.target.value)}
                   rows={3}
                   className="w-full rounded-xl px-4 py-3 text-sm resize-none outline-none"
-                  style={{
-                    border: `1.5px solid ${BORDER}`,
-                    color: NAVY,
-                    fontFamily: "'DM Sans', sans-serif",
-                    backgroundColor: 'white',
-                  }}
+                  style={{ border: `1.5px solid ${BORDER}`, color: NAVY, fontFamily: "'DM Sans', sans-serif", backgroundColor: 'white' }}
                 />
               </div>
             </>
           )}
+
+          {/* ── STEP: Success ── */}
+          {effectiveStep === 'success' && (
+            <div className="flex flex-col items-center text-center gap-5 py-4">
+              <div className="w-16 h-16 rounded-full flex items-center justify-center" style={{ backgroundColor: 'oklch(0.93 0.10 155)' }}>
+                <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
+                  <path d="M5 13l6 6 10-10" stroke={GREEN} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </div>
+              <div>
+                <p className="text-lg font-black" style={{ color: NAVY }}>{t.thanks}</p>
+                <p className="text-sm mt-2 leading-relaxed" style={{ color: MUTED }}>{t.recorded}</p>
+              </div>
+              {donorEmail && (
+                <a
+                  href="/account"
+                  className="px-6 py-2.5 rounded-full text-xs font-black text-center text-white transition-all"
+                  style={{ backgroundColor: BLUE }}
+                  onMouseEnter={e => { (e.currentTarget as HTMLAnchorElement).style.backgroundColor = 'oklch(0.30 0.14 260)' }}
+                  onMouseLeave={e => { (e.currentTarget as HTMLAnchorElement).style.backgroundColor = BLUE }}
+                >
+                  {t.myCabinet}
+                </a>
+              )}
+            </div>
+          )}
         </div>
 
         {/* ── Footer actions ── */}
-        <div
-          className="px-6 pb-6 pt-4 flex flex-col gap-2.5"
-          style={{ borderTop: `1.5px solid ${BORDER}` }}
-        >
-          {step === 'success' ? (
-            <button
-              onClick={onClose}
-              className="w-full py-4 rounded-full font-black text-base text-white transition-all"
-              style={{ backgroundColor: BLUE }}
-              onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'oklch(0.30 0.14 260)' }}
-              onMouseLeave={e => { e.currentTarget.style.backgroundColor = BLUE }}
-            >
-              Close
-            </button>
-          ) : step === 'instructions' ? (
+        <div className="px-6 pb-6 pt-4 flex flex-col gap-2.5" style={{ borderTop: `1.5px solid ${BORDER}` }}>
+          {effectiveStep === 'methods' && (
             <button
               onClick={() => setStep('confirm')}
-              className="w-full py-4 rounded-full font-black text-base text-white transition-all duration-200 hover:-translate-y-0.5"
+              disabled={methods.length === 0}
+              className="w-full py-4 rounded-full font-black text-base text-white transition-all duration-200 hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0"
               style={{ backgroundColor: CORAL, boxShadow: `0 6px 22px -4px ${CORAL}55` }}
-              onMouseEnter={e => { e.currentTarget.style.backgroundColor = CORAL_DEEP }}
+              onMouseEnter={e => { if (methods.length) e.currentTarget.style.backgroundColor = CORAL_DEEP }}
               onMouseLeave={e => { e.currentTarget.style.backgroundColor = CORAL }}
             >
-              I've sent the money →
+              {t.sentMoney}
             </button>
-          ) : (
+          )}
+
+          {effectiveStep === 'confirm' && (
             <>
               <button
                 onClick={handleConfirm}
@@ -333,21 +316,144 @@ export function DonationModal({
                 onMouseEnter={e => { e.currentTarget.style.backgroundColor = CORAL_DEEP }}
                 onMouseLeave={e => { e.currentTarget.style.backgroundColor = CORAL }}
               >
-                Submit confirmation
+                {t.submit}
               </button>
               <button
-                onClick={() => setStep('instructions')}
+                onClick={() => setStep('methods')}
                 className="text-sm font-semibold text-center transition-colors"
-                style={{ color: 'oklch(0.55 0.07 258)' }}
+                style={{ color: MUTED }}
                 onMouseEnter={e => { e.currentTarget.style.color = BLUE }}
-                onMouseLeave={e => { e.currentTarget.style.color = 'oklch(0.55 0.07 258)' }}
+                onMouseLeave={e => { e.currentTarget.style.color = MUTED }}
               >
-                ← Back
+                {t.back}
               </button>
             </>
           )}
+
+          {effectiveStep === 'success' && (
+            <button
+              onClick={onClose}
+              className="w-full py-4 rounded-full font-black text-base text-white transition-all"
+              style={{ backgroundColor: BLUE }}
+              onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'oklch(0.30 0.14 260)' }}
+              onMouseLeave={e => { e.currentTarget.style.backgroundColor = BLUE }}
+            >
+              {t.close}
+            </button>
+          )}
         </div>
       </div>
+
+      {showLogin && (
+        <LoginModal locale={locale} initialAudience="donor" onClose={() => setShowLogin(false)} />
+      )}
     </div>
+  )
+}
+
+function AmountBadge({ amount }: { amount: number }) {
+  return (
+    <div className="self-start px-4 py-1.5 rounded-full text-base font-black" style={{ backgroundColor: 'oklch(0.95 0.025 258)', color: NAVY }}>
+      ${amount}
+    </div>
+  )
+}
+
+function PaymentRow({ method, ctx, locale, onUse }: { method: PaymentMethod; ctx: DonationContext; locale: Locale; onUse: () => void }) {
+  const t = T[locale]
+  const meta = paymentMeta(method.type)
+  const title = method.label?.trim() || (meta ? (locale === 'uk' ? meta.label.uk : meta.label.en) : method.type)
+  const action: MethodAction = buildMethodAction(method, ctx)
+
+  return (
+    <div className="rounded-2xl px-4 py-3.5 flex flex-col gap-2.5" style={{ backgroundColor: CREAM, border: `1.5px solid ${BORDER}` }}>
+      <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: MUTED }}>{title}</p>
+
+      {action.kind === 'open' && (
+        <>
+          <a
+            href={action.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={onUse}
+            className="w-full py-2.5 rounded-xl text-sm font-black text-center text-white transition-all"
+            style={{ backgroundColor: BLUE }}
+            onMouseEnter={e => { (e.currentTarget as HTMLAnchorElement).style.backgroundColor = 'oklch(0.30 0.14 260)' }}
+            onMouseLeave={e => { (e.currentTarget as HTMLAnchorElement).style.backgroundColor = BLUE }}
+          >
+            {t.open} {title} →
+          </a>
+          <p className="text-[11px]" style={{ color: MUTED }}>
+            {action.prefilled
+              ? t.prefilled
+              : t.enterIn(action.amountUah != null ? `₴${action.amountUah}` : `$${ctx.amountUsd}`)}
+          </p>
+        </>
+      )}
+
+      {action.kind === 'copy-card' && (
+        <>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-base font-black break-all" style={{ color: NAVY, letterSpacing: '0.04em' }}>{action.cardNumber}</span>
+            <CopyButton value={action.cardNumber} onCopy={onUse} locale={locale} />
+          </div>
+          <AmountAndReference amount={`₴${action.amountUah}`} reference={action.reference} locale={locale} onCopyRef={onUse} />
+        </>
+      )}
+
+      {action.kind === 'copy-details' && (
+        <>
+          <div className="flex flex-col gap-1.5">
+            {action.lines.map((line, i) => (
+              <div key={i} className="flex items-center justify-between gap-3">
+                <span className="text-sm font-semibold break-all" style={{ color: NAVY }}>{line}</span>
+                <CopyButton value={line} onCopy={onUse} locale={locale} />
+              </div>
+            ))}
+          </div>
+          <AmountAndReference amount={`$${action.amountUsd}`} reference={action.reference} locale={locale} onCopyRef={onUse} />
+        </>
+      )}
+    </div>
+  )
+}
+
+function AmountAndReference({ amount, reference, locale, onCopyRef }: { amount: string; reference: string; locale: Locale; onCopyRef: () => void }) {
+  const t = T[locale]
+  return (
+    <div className="flex flex-col gap-1 pt-1" style={{ borderTop: `1px solid ${BORDER}` }}>
+      <p className="text-[11px]" style={{ color: MUTED }}>
+        {t.amountToSend}: <span className="font-bold" style={{ color: NAVY }}>{amount}</span>
+      </p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[11px]" style={{ color: MUTED }}>
+          {t.reference}: <span className="font-semibold" style={{ color: NAVY }}>{reference}</span>
+        </p>
+        <CopyButton value={reference} onCopy={onCopyRef} locale={locale} />
+      </div>
+    </div>
+  )
+}
+
+function CopyButton({ value, onCopy, locale }: { value: string; onCopy: () => void; locale: Locale }) {
+  const t = T[locale]
+  const [copied, setCopied] = useState(false)
+  function copy() {
+    navigator.clipboard.writeText(value).catch(() => {})
+    onCopy()
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+  return (
+    <button
+      onClick={copy}
+      className="px-3 py-1.5 rounded-xl text-xs font-bold flex-shrink-0 transition-colors"
+      style={{
+        backgroundColor: copied ? 'oklch(0.93 0.10 155)' : 'oklch(0.95 0.025 258)',
+        color: copied ? GREEN : BLUE,
+      }}
+    >
+      {copied ? t.copied : t.copy}
+    </button>
   )
 }

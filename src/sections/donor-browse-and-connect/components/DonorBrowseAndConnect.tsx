@@ -10,6 +10,7 @@ export function DonorBrowseAndConnect({
   families,
   content,
   locale = 'en',
+  donorEmail,
   onDonate,
 }: DonorBrowseAndConnectProps) {
   const [view, setView] = useState<View>('categories')
@@ -44,6 +45,7 @@ export function DonorBrowseAndConnect({
       content={pageContent}
       selectedCategoryId={selectedCategoryId}
       onChangeCategory={() => setView('categories')}
+      donorEmail={donorEmail}
       onDonate={onDonate}
     />
   )
